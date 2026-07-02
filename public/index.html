@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Frajola Links IA</title>
+  <style>
+    body { font-family: Inter, system-ui, sans-serif; margin: 0; padding: 0; background: #f4f5f7; color: #111827; }
+    .container { max-width: 760px; margin: 0 auto; padding: 24px; }
+    header { margin-bottom: 18px; }
+    h1 { margin: 0 0 8px; font-size: 2rem; }
+    p { margin: 0 0 16px; line-height: 1.6; }
+    .card { background: #fff; border-radius: 16px; padding: 20px; box-shadow: 0 12px 25px rgba(15,23,42,.08); margin-bottom: 16px; }
+    input, button { width: 100%; padding: 14px 16px; border-radius: 12px; border: 1px solid #d1d5db; font-size: 1rem; }
+    button { margin-top: 12px; cursor: pointer; background: #2563eb; color: white; border: none; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #e0f2fe; color: #0369a1; font-size: .9rem; }
+    .error { color: #b91c1c; margin: 12px 0; }
+    .result-title { margin: 0 0 6px; font-size: 1.15rem; }
+    .result-meta { font-size: .95rem; color: #374151; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card" id="searchCard">
+      <h1>Frajola Links IA</h1>
+      <p>Cole uma URL and encontre sites concorrentes diretos por propósito.</p>
+      <input id="urlInput" type="url" placeholder="https://exemplo.com" />
+      <button id="searchButton">Buscar concorrentes</button>
+      <div id="status"></div>
+    </div>
+    <div id="results"></div>
+  </div>
+
+  <script>
+    const urlInput = document.getElementById('urlInput');
+    const searchButton = document.getElementById('searchButton');
+    const status = document.getElementById('status');
+    const results = document.getElementById('results');
+
+    function setStatus(message, isError = false) {
+      status.textContent = message;
+      status.className = isError ? 'error' : '';
+    }
+
+    // async function search() {
+    //   const url = urlInput.value.trim();
+    //   if (!url) {
+    //     setStatus('Informe uma URL válida.', true);
+    //     return;
+    //   }
+
+    //   searchButton.disabled = true;
+    //   setStatus('Buscando recomendações...');
+    //   results.innerHTML = '';
+
+    //   try {
+    //     const response = await fetch('/recommend', {
+    //       method: 'POST',
+    //       headers: {
+    //         'Content-Type': 'application/json',
+    //       },
+    //       body: JSON.stringify({ url }),
+    //     });
+
+    //     const data = await response.json().catch(() => null);
+    //     if (!response.ok) {
+    //       const message = data?.error || 'Erro ao buscar recomendações.';
+    //       throw new Error(message);
+    //     }
+
+    //     if (!data || !Array.isArray(data.recomendacoes) || data.recomendacoes.length === 0) {
+    //       setStatus('Nenhuma recomendação encontrada.', true);
+    //       return;
+    //     }
+
+    //     setStatus(`Resultados para ${data.original?.product || 'site original'}`);
+    //     results.innerHTML = data.recomendacoes.map((item) => `
+    //       <div class="card">
+    //         <h2 class="result-title"><a href="${item.url}" target="_blank" rel="noopener noreferrer">${item.title}</a></h2>
+    //         <div class="result-meta"><span class="badge">${item.similarity}% similar</span> • ${item.url}</div>
+    //         <p>${item.description || 'Sem descrição disponível.'}</p>
+    //         <p><strong>Motivo:</strong> ${item.reason}</p>
+    //       </div>
+    //     `).join('');
+    //   } catch (error) {
+    //     setStatus(error.message, true);
+    //   } finally {
+    //     searchButton.disabled = false;
+    //   }
+
+    // }
+async function search() {
+  const url = urlInput.value.trim();
+
+  // Validação da URL
+  try {
+    new URL(url);
+  } catch {
+    setStatus("Digite uma URL válida.", true);
+    return;
+  }
+
+  searchButton.disabled = true;
+  setStatus("🔎 Buscando recomendações...");
+  results.innerHTML = "";
+
+  // Timeout de 30 segundos
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+
+  try {
+    const response = await fetch("/recommend", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({ url }),
+      signal: controller.signal
+    });
+
+    clearTimeout(timeout);
+
+    let data = null;
+
+    const contentType = response.headers.get("content-type") || "";
+
+    if (contentType.includes("application/json")) {
+      data = await response.json();
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        data?.error ||
+        `Erro ${response.status}: ${response.statusText}`
+      );
+    }
+
+    if (
+      !data ||
+      !Array.isArray(data.recomendacoes) ||
+      data.recomendacoes.length === 0
+    ) {
+      setStatus("Nenhuma recomendação encontrada.", true);
+      return;
+    }
+
+    setStatus(
+      `✅ ${data.recomendacoes.length} recomendações encontradas.`
+    );
+
+    results.innerHTML = data.recomendacoes
+      .map(item => {
+        const similarity = Number(item.similarity) || 0;
+
+        return `
+          <div class="card">
+            <h2 class="result-title">
+              <a
+                href="${item.url}"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                ${item.title || "Sem título"}
+              </a>
+            </h2>
+
+            <div class="result-meta">
+              <span class="badge">${similarity}% similar</span>
+              • ${item.url}
+            </div>
+
+            <p>${item.description || "Sem descrição disponível."}</p>
+
+            <p>
+              <strong>Motivo:</strong>
+              ${item.reason || "Não informado."}
+            </p>
+          </div>
+        `;
+      })
+      .join("");
+
+  } catch (error) {
+    clearTimeout(timeout);
+
+    if (error.name === "AbortError") {
+      setStatus(
+        "A busca demorou muito e foi cancelada. Tente novamente.",
+        true
+      );
+      return;
+    }
+
+    if (error instanceof TypeError) {
+      setStatus(
+        "Não foi possível conectar ao servidor. Verifique se o backend está rodando.",
+        true
+      );
+      return;
+    }
+
+    setStatus(error.message || "Ocorreu um erro inesperado.", true);
+  } finally {
+    searchButton.disabled = false;
+  }
+}
+    searchButton.addEventListener('click', search);
+    urlInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') search();
+    });
+  </script>
+</body>
+</html>
