@@ -56,9 +56,13 @@ export function rankCandidates(originalProfile, originalEmbedding, candidates) {
       return score !== null ? { ...candidate, score } : null;
     })
     .filter(Boolean)
-    .filter((candidate) => candidate.score >= THRESHOLD)
     .sort((a, b) => b.score - a.score)
     .slice(0, 5);
 
-  return scored;
+  if (scored.length === 0) {
+    return [];
+  }
+
+  const aboveThreshold = scored.filter((candidate) => candidate.score >= THRESHOLD);
+  return aboveThreshold.length > 0 ? aboveThreshold : scored;
 }

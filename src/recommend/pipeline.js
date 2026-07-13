@@ -60,6 +60,19 @@ function rankFallbackCandidates(originalProfile, candidates, maxItems = 5) {
     }));
 }
 
+function buildRecommendationResult(originalProfile, recomendacoes) {
+  return {
+    original: {
+      product: originalProfile.product,
+      category: originalProfile.category,
+      summary: originalProfile.summary,
+      audience: originalProfile.audience,
+      purpose: originalProfile.purpose,
+    },
+    recomendacoes,
+  };
+}
+
 export async function recommend(url) {
   const cachedResponse = await getSearchCache(url);
   if (cachedResponse) {
@@ -100,16 +113,7 @@ export async function recommend(url) {
         reason: 'Substituto direto estimado por similaridade de texto.',
       }));
 
-      const result = {
-        original: {
-          product: originalProfile.product,
-          category: originalProfile.category,
-          summary: originalProfile.summary,
-          audience: originalProfile.audience,
-          purpose: originalProfile.purpose,
-        },
-        recomendacoes,
-      };
+      const result = buildRecommendationResult(originalProfile, recomendacoes);
 
       await setSearchCache(url, result);
       return result;
@@ -122,6 +126,23 @@ export async function recommend(url) {
   const originalEmbedding = await embedFromProfile(originalProfile);
   const ranked = rankCandidates(originalProfile, originalEmbedding, filteredProducts);
   if (ranked.length === 0) {
+    const fallbackCandidates = rankFallbackCandidates(originalProfile, filteredProducts.length > 0 ? filteredProducts : candidatesHeuristic, 5);
+    if (fallbackCandidates.length > 0) {
+      const fallbackRecomendacoes = fallbackCandidates.map((item) => ({
+        title: item.title,
+        url: item.url,
+        description: item.description || item.snippet || '',
+        category: item.perfil?.category || item.domain,
+        subcategory: item.perfil?.subcategory || '',
+        similarity: Number((item.score * 100).toFixed(1)),
+        reason: 'Substituto direto estimado por similaridade de texto.',
+      }));
+
+      const result = buildRecommendationResult(originalProfile, fallbackRecomendacoes);
+      await setSearchCache(url, result);
+      return result;
+    }
+
     throw new Error('Nenhum candidato obteve score mínimo suficiente.');
   }
 
@@ -138,16 +159,7 @@ export async function recommend(url) {
     reason: reasonsByUrl.get(item.url) || 'Substituto direto com perfil de produto similar.',
   }));
 
-  const result = {
-    original: {
-      product: originalProfile.product,
-      category: originalProfile.category,
-      summary: originalProfile.summary,
-      audience: originalProfile.audience,
-      purpose: originalProfile.purpose,
-    },
-    recomendacoes,
-  };
+  const result = buildRecommendationResult(originalProfile, recomendacoes);
 
   await setSearchCache(url, result);
   return result;

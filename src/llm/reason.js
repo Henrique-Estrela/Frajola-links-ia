@@ -17,6 +17,13 @@ function normalizeText(value) {
   return String(value || '').trim().replace(/\s+/g, ' ');
 }
 
+function buildLocalReasons(candidates) {
+  return candidates.map((candidate) => ({
+    url: String(candidate.url || '').trim(),
+    reason: `Substituto direto com foco em ${normalizeText(candidate.perfil?.category || candidate.category || candidate.title || 'produto similar')}.`,
+  })).filter((item) => item.url);
+}
+
 function getGeminiApiKey() {
   return process.env.GEMINI_API_KEY;
 }
@@ -143,16 +150,21 @@ export async function generateReasons(originalProfile, candidates) {
 
   if (candidates.length === 0) return [];
 
-  const prompt = buildReasonPrompt(originalProfile, candidates);
-  const rawResponse = await callGemini(prompt);
-  const parsed = safeJsonParse(rawResponse);
+  try {
+    const prompt = buildReasonPrompt(originalProfile, candidates);
+    const rawResponse = await callGemini(prompt);
+    const parsed = safeJsonParse(rawResponse);
 
-  if (!Array.isArray(parsed)) {
-    throw new Error('Resposta de reason do Gemini não é um array.');
+    if (!Array.isArray(parsed)) {
+      throw new Error('Resposta de reason do Gemini não é um array.');
+    }
+
+    return parsed.map((item) => ({
+      url: String(item.url || '').trim(),
+      reason: String(item.reason || '').trim(),
+    })).filter((item) => item.url && item.reason);
+  } catch (error) {
+    console.warn('Falha ao gerar reasons com Gemini, usando fallback local:', error.message);
+    return buildLocalReasons(candidates);
   }
-
-  return parsed.map((item) => ({
-    url: String(item.url || '').trim(),
-    reason: String(item.reason || '').trim(),
-  })).filter((item) => item.url && item.reason);
 }
